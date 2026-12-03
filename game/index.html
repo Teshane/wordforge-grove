@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WordForge Grove — a word-hunt game</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { height:100%; }
+  body {
+    font-family: "Avenir Next","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+    color:#f3ecd9;
+    background:
+      radial-gradient(900px 500px at 12% -10%, rgba(64,145,86,.55), rgba(64,145,86,0) 60%),
+      radial-gradient(800px 520px at 88% 110%, rgba(217,119,6,.35), rgba(217,119,6,0) 60%),
+      radial-gradient(600px 400px at 85% 0%, rgba(20,90,60,.5), rgba(20,90,60,0) 60%),
+      linear-gradient(155deg,#06170f 0%,#0a2417 45%,#0e2f1c 75%,#123a1e 100%);
+    min-height:100vh; overflow-x:hidden;
+    user-select:none; -webkit-user-select:none;
+  }
+  /* drifting fireflies */
+  .firefly { position:fixed; border-radius:50%; background:radial-gradient(circle,#ffe9a8 0%,rgba(255,200,80,.0) 70%);
+    width:14px; height:14px; pointer-events:none; opacity:.55; animation:drift 11s ease-in-out infinite alternate; z-index:0; }
+  @keyframes drift { from { transform:translate(0,0);} to { transform:translate(46px,-64px);} }
+
+  #app { position:relative; z-index:1; max-width:1240px; margin:0 auto; padding:18px 26px 26px; }
+
+  header { display:flex; align-items:center; justify-content:space-between; gap:18px; }
+  .brand { display:flex; align-items:center; gap:14px; }
+  .brand .mark { width:54px; height:54px; flex:0 0 54px; filter:drop-shadow(0 4px 14px rgba(255,150,40,.45)); }
+  .brand h1 { font-size:34px; letter-spacing:.5px; font-weight:800; line-height:1;
+    background:linear-gradient(92deg,#ffe9a8,#f5b942 45%,#a7e8b0); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .brand .tag { font-size:13.5px; color:#bcd8bd; letter-spacing:2.2px; text-transform:uppercase; margin-top:5px; }
+  .stats { display:flex; gap:12px; }
+  .stat { background:rgba(10,32,20,.62); border:1px solid rgba(190,240,190,.18); border-radius:14px;
+    padding:8px 18px 9px; text-align:center; min-width:108px; backdrop-filter:blur(6px); box-shadow:0 6px 18px rgba(0,0,0,.35); }
+  .stat .label { font-size:11px; letter-spacing:2px; color:#9fc7a2; text-transform:uppercase; }
+  .stat .value { font-size:30px; font-weight:800; line-height:1.15; color:#fff7e0; font-variant-numeric:tabular-nums; }
+  .stat .value.hot { color:#ffb648; }
+  .stat.timer .value.low { color:#ff7a5c; animation:pulse 1s infinite; }
+  @keyframes pulse { 50% { transform:scale(1.08);} }
+
+  main { display:flex; gap:22px; margin-top:18px; align-items:flex-start; }
+
+  /* ---------- board ---------- */
+  .board-wrap { background:rgba(8,28,17,.66); border:1px solid rgba(190,240,190,.16); border-radius:22px;
+    padding:20px; box-shadow:0 18px 44px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.06); backdrop-filter:blur(8px); }
+  #board { display:grid; grid-template-columns:repeat(5,96px); grid-template-rows:repeat(5,96px); gap:10px; touch-action:none; }
+  .tile { position:relative; border-radius:16px; display:flex; align-items:center; justify-content:center;
+    font-size:38px; font-weight:800; letter-spacing:1px; color:#eaf7e6; cursor:pointer;
+    background:linear-gradient(160deg, rgba(64,140,84,.92), rgba(30,92,52,.94));
+    border:1px solid rgba(210,255,215,.28);
+    box-shadow:0 5px 0 #123d22, 0 10px 18px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.25);
+    transition:transform .08s ease, background .12s ease, box-shadow .12s ease; }
+  .tile:hover { transform:translateY(-2px); }
+  .tile .ord { position:absolute; top:6px; right:9px; font-size:12px; font-weight:700; color:#fff3cf; opacity:0; }
+  .tile.sel { background:linear-gradient(160deg,#ffb648,#e07f13); color:#fff8ea; border-color:#ffe1a1;
+    box-shadow:0 5px 0 #8a4d05, 0 0 22px rgba(255,166,48,.75), inset 0 1px 0 rgba(255,255,255,.5); transform:scale(1.05); }
+  .tile.sel .ord { opacity:.95; }
+  .tile.last { background:linear-gradient(160deg,#ffd97a,#f39c1d); }
+  .tile.pop { animation:pop .25s ease; }
+  @keyframes pop { 40% { transform:scale(1.18);} }
+
+  /* ---------- side panel ---------- */
+  .panel { flex:1; min-width:300px; display:flex; flex-direction:column; gap:14px; }
+  .card { background:rgba(8,28,17,.66); border:1px solid rgba(190,240,190,.16); border-radius:18px;
+    padding:16px 18px; box-shadow:0 12px 30px rgba(0,0,0,.4); backdrop-filter:blur(8px); }
+  .card h3 { font-size:12px; letter-spacing:2.4px; color:#9fc7a2; text-transform:uppercase; margin-bottom:10px; }
+
+  #current { min-height:52px; display:flex; align-items:center; justify-content:center; gap:2px;
+    font-size:36px; font-weight:800; letter-spacing:5px; color:#ffe9a8; text-transform:uppercase; text-align:center; }
+  #current .placeholder { font-size:16px; letter-spacing:1px; color:#7fa586; font-weight:600; text-transform:none; }
+  #current.shake { animation:shake .3s ease; }
+  @keyframes shake { 20%,60% { transform:translateX(-7px);} 40%,80% { transform:translateX(7px);} }
+  #feedback { min-height:24px; text-align:center; font-size:16.5px; font-weight:700; color:#a7e8b0; margin-top:2px; }
+  #feedback.bad { color:#ff9c7a; }
+  #feedback.great { color:#ffd97a; }
+  .btnrow { display:flex; gap:10px; margin-top:10px; }
+  button { font-family:inherit; cursor:pointer; border:none; border-radius:12px; font-weight:800; letter-spacing:.6px;
+    transition:transform .08s ease, filter .12s ease; }
+  button:active { transform:scale(.97); }
+  .btn-submit { flex:2; padding:13px 0; font-size:18px; color:#2a1503;
+    background:linear-gradient(180deg,#ffd97a,#f5a623); box-shadow:0 5px 0 #9a6206, 0 10px 20px rgba(0,0,0,.35); }
+  .btn-submit:hover { filter:brightness(1.07); }
+  .btn-clear { flex:1; padding:13px 0; font-size:16px; color:#dcefd9; background:rgba(46,105,66,.85);
+    box-shadow:0 5px 0 #173d24, 0 10px 20px rgba(0,0,0,.3); }
+
+  .combo-wrap { display:flex; align-items:center; gap:12px; }
+  .combo-mult { font-size:30px; font-weight:800; color:#ffb648; min-width:64px; }
+  .combo-bars { flex:1; display:flex; gap:5px; }
+  .combo-bars i { flex:1; height:14px; border-radius:7px; background:rgba(255,255,255,.12); transition:background .15s; }
+  .combo-bars i.on { background:linear-gradient(90deg,#f5a623,#ffd97a); box-shadow:0 0 10px rgba(255,180,60,.7); }
+  .combo-note { font-size:13px; color:#9fc7a2; margin-top:7px; }
+
+  .gems { display:flex; gap:9px; align-items:center; }
+  .gem { width:34px; height:34px; transform:rotate(45deg); border-radius:8px; background:rgba(255,255,255,.09);
+    border:1px solid rgba(255,255,255,.16); transition:all .35s ease; }
+  .gem.lit { background:linear-gradient(140deg,#8ff5c8,#1fae74); border-color:#baffdd;
+    box-shadow:0 0 16px rgba(80,255,180,.75); }
+  .gems .cap { font-size:13px; color:#9fc7a2; margin-left:4px; }
+
+  #foundList { display:flex; flex-wrap:wrap; gap:7px; max-height:172px; overflow-y:auto; }
+  #foundList .chip { background:rgba(64,140,84,.5); border:1px solid rgba(190,240,190,.25); color:#eaf7e6;
+    padding:5px 11px; border-radius:999px; font-size:15px; font-weight:700; letter-spacing:1px; text-transform:uppercase; }
+  #foundList .chip small { color:#ffd97a; margin-left:5px; }
+  #foundList .chip.best { background:linear-gradient(120deg,#f5a623,#ffcf5e); color:#2a1503; border-color:#ffe1a1; }
+  #foundList .chip.best small { color:#7a4400; }
+  #foundList .empty { color:#7fa586; font-size:15px; }
+
+  /* ---------- overlays ---------- */
+  .overlay { position:fixed; inset:0; z-index:10; display:flex; align-items:center; justify-content:center;
+    background:rgba(3,12,7,.72); backdrop-filter:blur(7px); padding:20px; }
+  .overlay.hidden { display:none; }
+  .sheet { max-width:680px; width:100%; text-align:center; border-radius:26px; padding:38px 44px 34px;
+    background:linear-gradient(165deg, rgba(16,52,30,.97), rgba(8,30,18,.97));
+    border:1px solid rgba(255,217,122,.35); box-shadow:0 30px 80px rgba(0,0,0,.6), 0 0 60px rgba(245,166,35,.12); }
+  .sheet .mark { width:74px; height:74px; margin:0 auto 8px; filter:drop-shadow(0 6px 18px rgba(255,150,40,.5)); }
+  .sheet h2 { font-size:52px; font-weight:800; line-height:1.05;
+    background:linear-gradient(92deg,#ffe9a8,#f5b942 45%,#a7e8b0); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .sheet .sub { color:#bcd8bd; font-size:17px; margin:10px 0 22px; }
+  .rules { text-align:left; margin:0 auto 24px; max-width:520px; display:flex; flex-direction:column; gap:11px; }
+  .rules li { list-style:none; font-size:19px; line-height:1.45; color:#eef7e8; display:flex; gap:12px; }
+  .rules .n { flex:0 0 30px; width:30px; height:30px; border-radius:50%; background:linear-gradient(160deg,#ffb648,#e07f13);
+    color:#2a1503; font-weight:800; display:flex; align-items:center; justify-content:center; font-size:16px; margin-top:1px; }
+  .rules b { color:#ffd97a; }
+  .controls-line { font-size:14.5px; color:#9fc7a2; margin-bottom:24px; letter-spacing:.4px; }
+  .btn-big { padding:16px 46px; font-size:21px; color:#2a1503; border-radius:14px;
+    background:linear-gradient(180deg,#ffd97a,#f5a623); box-shadow:0 6px 0 #9a6206, 0 16px 34px rgba(0,0,0,.45); }
+  .btn-big:hover { filter:brightness(1.08); }
+  .summary-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:0 auto 24px; max-width:480px; }
+  .summary-grid .cell { background:rgba(255,255,255,.06); border:1px solid rgba(190,240,190,.18); border-radius:14px; padding:13px 10px; }
+  .summary-grid .cell .k { font-size:11.5px; letter-spacing:2px; color:#9fc7a2; text-transform:uppercase; }
+  .summary-grid .cell .v { font-size:30px; font-weight:800; color:#fff7e0; margin-top:3px; }
+  .summary-grid .cell .v.amber { color:#ffb648; text-transform:uppercase; }
+</style>
+</head>
+<body>
+<div class="firefly" style="left:6%;top:22%"></div>
+<div class="firefly" style="left:90%;top:16%;animation-delay:-4s"></div>
+<div class="firefly" style="left:78%;top:78%;animation-delay:-7s"></div>
+<div class="firefly" style="left:3%;top:70%;animation-delay:-2s"></div>
+
+<div id="app">
+  <header>
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd97a"/><stop offset="1" stop-color="#e07f13"/></linearGradient><linearGradient id="lg2" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#1fae74"/><stop offset="1" stop-color="#8ff5c8"/></linearGradient></defs><path d="M32 4 L54 22 L46 54 L18 54 L10 22 Z" fill="url(#lg2)" opacity="0.92"/><path d="M32 10 C40 20 44 26 44 34 a12 12 0 1 1 -24 0 C20 26 24 20 32 10 Z" fill="url(#lg1)"/></svg>
+      <div>
+        <h1>WordForge Grove</h1>
+        <div class="tag">Trace · Forge · Harvest</div>
+      </div>
+    </div>
+    <div class="stats">
+      <div class="stat"><div class="label">Score</div><div class="value" id="statScore">0</div></div>
+      <div class="stat timer"><div class="label">Time</div><div class="value" id="statTime">90</div></div>
+      <div class="stat"><div class="label">Words</div><div class="value" id="statWords">0</div></div>
+      <div class="stat"><div class="label">Best Word</div><div class="value" id="statBest">—</div></div>
+    </div>
+  </header>
+
+  <main>
+    <div class="board-wrap"><div id="board" aria-label="Letter grid"></div></div>
+    <div class="panel">
+      <div class="card">
+        <h3>Current Forging</h3>
+        <div id="current"><span class="placeholder">Drag across neighbouring letters…</span></div>
+        <div id="feedback">Find a word of 3+ letters to strike the forge.</div>
+        <div class="btnrow">
+          <button class="btn-submit" id="btnSubmit">⚒ Forge Word</button>
+          <button class="btn-clear" id="btnClear">Clear</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Combo Heat</h3>
+        <div class="combo-wrap"><div class="combo-mult" id="comboMult">×1</div><div class="combo-bars" id="comboBars"><i></i><i></i><i></i><i></i><i></i></div></div>
+        <div class="combo-note">Forge words in quick succession to raise the heat — up to ×5 points. Every word also feeds seconds back to the clock.</div>
+      </div>
+      <div class="card">
+        <h3>Grove Gems — score milestones</h3>
+        <div class="gems" id="gems"><div class="gem"></div><div class="gem"></div><div class="gem"></div><div class="gem"></div><div class="gem"></div><div class="gem"></div><span class="cap">150 · 400 · 800 · 1400 · 2200 · 3200</span></div>
+      </div>
+      <div class="card">
+        <h3>Harvested Words</h3>
+        <div id="foundList"><span class="empty">Nothing harvested yet — the grove awaits.</span></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- START OVERLAY -->
+<div class="overlay" id="startOverlay">
+  <div class="sheet">
+    <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 4 L54 22 L46 54 L18 54 L10 22 Z" fill="#1fae74" opacity="0.92"/><path d="M32 10 C40 20 44 26 44 34 a12 12 0 1 1 -24 0 C20 26 24 20 32 10 Z" fill="#f5a623"/></svg>
+    <h2>WordForge Grove</h2>
+    <p class="sub">Ninety seconds in an enchanted grove. Every word you trace is forged into points.</p>
+    <ul class="rules">
+      <li><span class="n">1</span><span><b>Trace a word</b> — drag (or tap) across neighbouring tiles, diagonals included, at least 3 letters long.</span></li>
+      <li><span class="n">2</span><span><b>Longer is richer</b> — points double with every extra letter, and each forged word <b>adds seconds</b> to your clock.</span></li>
+      <li><span class="n">3</span><span><b>Keep the heat up</b> — forge words back-to-back to build a combo up to ×5 and light all six Grove Gems.</span></li>
+    </ul>
+    <p class="controls-line">Mouse / touch: drag or tap tiles &nbsp;·&nbsp; Enter: forge &nbsp;·&nbsp; Backspace: undo letter &nbsp;·&nbsp; Esc: clear</p>
+    <button class="btn-big" id="btnStart">Enter the Grove</button>
+  </div>
+</div>
+
+<!-- END OVERLAY -->
+<div class="overlay hidden" id="endOverlay">
+  <div class="sheet">
+    <h2>The Forge Cools</h2>
+    <p class="sub" id="endLine">Time's up — here's what the grove gave you.</p>
+    <div class="summary-grid">
+      <div class="cell"><div class="k">Final Score</div><div class="v" id="sumScore">0</div></div>
+      <div class="cell"><div class="k">Words Forged</div><div class="v" id="sumWords">0</div></div>
+      <div class="cell"><div class="k">Best Word</div><div class="v amber" id="sumBest">—</div></div>
+      <div class="cell"><div class="k">Top Combo</div><div class="v" id="sumCombo">×1</div></div>
+      <div class="cell"><div class="k">Gems Lit</div><div class="v" id="sumGems">0 / 6</div></div>
+      <div class="cell"><div class="k">Accuracy</div><div class="v" id="sumAcc">—</div></div>
+    </div>
+    <button class="btn-big" id="btnAgain">Play Again</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ================= WordForge Grove =================
+   An original word-hunt game: trace adjacent letters on a 5x5 grove
+   board, forge words against the clock, build combo heat, light gems.
+   Dictionary: 3859 common English words (3-8 letters), embedded. */
+const WORD_LIST = "able acid acorn acorns active actual acute afraid aim aimed aiming aims air alive alone aloud angrily angry answer ant ants anvil anvils apple apples arm arms arrow ash ashes ask asked asking asks asleep atlas attic autumn awake aware awful baby back backed backing backs bad bail bailed bailing bails bake baked baker bakes baking ball balled balling balloon balls banana bananas bank banked banking banks banner bare basic bask basked basket basking basks bath beach beaches bear beard bears beast bed beds bee beep beeped beeping beeps bees beg begged begging begin begs behind behinded behinds bell bellows belt bench bend bended bending bends berries berry bib big bike biked bikes biking bind binded binding binds birch bird birds birthday bite bited bites biting bitter black blame blamed blames blaming bland blank blanked blanket blanking blanks blast blasted blasting blasts blaze blazed blazing blend blended blending blends blind blinded blinding blinds blink blinked blinking blinks block blood bloom bloomed blooming blooms blouse blow blowed blowing blows blue blunt blunted blunting blunts boat boats body bold bone bones bony book booked booking books boot bottle bottom bowl bowls box boxed boxes boxing boy brain brained braining brains branch branches brave braved braves braving bread breads break breathe breathed breathes brick bridge bridged bridges bridging brief bright brightly bring bringed bringing brings broad broken brook brooks broom brother brown brush bubble bucket bug build builded building builds bump bumped bumping bumps bun burn burned burning burns bus buses bush busy butter button cabbage cabin cable cage caged cages caging cake cakes calf call called calling calls calm calmly calves camera camp camped camping camps can canal candy cap captain car card care cared careful careless cares caring carpet carrot carry cars cart carted carting carts cascade cascades case cash cast casted casting castle casts casual cat catch cats cattle cave caves cedar cell cent chair chairs chalk chance change chant chanted chanting chants charm charmed charms chart charted charting charts chase chased chases chasing cheap check checked checking checks cheerful cheese cherries cherry chest chicken chief child children chill chin chip choice church churn churned churning churns circle circular cities city civil claim claimed claiming claims clamp clamped clamping clamps clank clanked clanking clanks class claw clay clean cleaned cleaning cleans clear cleared clearing clearly clears clever cling clinged clinging clings clock close closed closes closing cloth cloud clouds cloudy clump clumped clumping clumps clumsy coach coal coals coarse coast coat code coded codes coding coffee coin cold collar college color colorful column comb come comed comedy comes coming common compact company complete complex computer concert confused content cook cooked cookie cooking cooks cool copious copy corn corner correct cost costed costing costly costs cotton couch country county course cousin cover cow cows cozy crab crabs crack cracked craft crafty cramp cramped cramping cramps crash crawl crawled crawling crawls crazy cream creamy credit creep creeped creeping creeps crew crib cricket crime crisp critical crooked crop cross crow crowd crowded crowed crowing crown crows crucial cruel crumbly crunchy cry crystal cultural culture cup cups curious curly current curtain curved cushion custom cut cute cycle dad daily dairy daisy damage damp damped damping damps dance danced dances dancing danger dare dared dares daring dark darling darn dart darted darting darts dashed date dated dates dating daughter dawn day dazed dazzling dead deal dealed dealing deals dear death debate debt decade deck decked decking decks deep deeped deeping deeps deer deers definite degree delay delicate dense dental desert deserted design desk detail detailed devil diamond diary dice diligent dim dine dined dines dining dinner dinosaur direct dirt dirty disabled dish disk distance distant distinct dive dived diverse dives diving dizzy doctor dog dogs doll dolphin domestic dominant door doors dormant dot double doubtful dove down dozen dragon drain drained draining drains drama dramatic drastic draw drawed drawing drawl drawled drawling drawls draws dreadful dream dreamy dreary dress dried drill drink drinked drinking drinks drive drived driver drives driving drop drowsy drum drunk dry dual duck ducks due dull dummy dump dumped dumping dumps durable dusky dust dusty dutch duty dwarf dwarves dynamic eager eagle ear earlily early earn earned earnest earning earns ears earth earthy easily east eastern easy eat edge edible eerie egg eggs eighth elastic elbow elderly electric elegant elephant elevator elf elite else elven email ember embers emerald empire empty end ended ending endless ends energy engine english enjoy enormous enough entire entry envy episode equal erect erratic error essay eternal ethnic even evening event eventual every evil exact example excited excuse exercise exist existed existing exists exit exotic expert explicit exposed express extra extreme eye eyes fabulous face fact factor factory factual fade faded fades fading fail failed failing fails faint fainted fainting faints fair fairy faithful fall falled falling falls false familiar family famous fan fancy far farm farms fashion fast fasted fasting fasts fat fatal fate father faucet faulty favorite fearful fearless feasible feather feature february federal feel feeled feeling feels feet fellow female fence fend fended fending fends fern ferns fertile festival few field fields fierce fiery fifth fig fight figure file filed files filing film final find finded finding finds fine finger fingers finish fire fired fires firing firm first fiscal fish fishes fishing fist fisted fisting fists fit fix fixed fixes fixing fizzy flag flaky flame flames flank flanked flanking flanks flash flashy flat flavor flavored flawless fleece fleet flesh flexible flight flimsy fling flinged flinging flings flippant float floating flock flood floor floral flour flow flowed flower flowers flowing flows fluent fluffy fluid flushed fly foam focal focus fog foil fold folded folding folds folk fond food fool foolish foot foots for force foreign forest forests forge forged forges forging fork forks form formal former fort fortune forward fossil foul found fountain fox foxes fraction fragile fragrant frame frank franked franking franks free freedom freeze frequent fresh friend friendly frigid frisky frog frogs front frost frosted frosting frosts frothy frozen fruit fruitful fuel full fumbling fun funny fur furious furry fussy future fuzzy gabby gain gainful galaxy gallant gallery game games gamy gap gaping garage garbage garden gardens garish garlic garlicky gas gate gather gaudy gaunt gay gaze gazed gazes gazing geese gem gems gender general generous gentle gentlely genuine ghost ghosted ghosting ghosts giant giddy gift gifted gigantic gild gilded gilding gilds gingerly girl girlish gist gisted gisting gists give glad glade glades glaring glass gleaming glee glib glide glided glides gliding global gloom gloomy glorious glory glossy glove glow glowed glowing glows glue gluey glyph glyphs gnawing goal goals goat goats gold golden golf good goofy goose gorgeous gorilla gossip governor grab grace graceful gracious grade gradual grain grained graining grains grand granite grant granted granting grants grape grapes graph grass grateful grave gray graze grazed grazes grazing greasy great greedy green greet grey grid grief grill grim grimy grin grind grinded grinding grinds grinning grip gritty grocery groovy gross grouchy ground grounded group grove grow growed growing grown grows growth grubby gruesome gruff grumpy grunt grunted grunting grunts guard guarded guess guest guide guild guilded guilding guilds guilty guitar gulf gummy gun gusty gutsy guy habit habitual hail hailed hailing hails hair hairs hairy half hall halo halves ham hammer hammers hammy hand handle hands handy hang hanged hanging hangs happily happy harbor hard harm harsh harvest haste hasty hat hate haughty haunting have haven hawk hazard hazy head heads heady heal healed healing heals health healthy hear hearing heart hearts hearty heat heated heaven heavenly heavy hedge heel heeled heeling heels hefty height held hellenic hello helmet help helped helpful helping helpless helps hen hens herby hero heroic hesitant hidden hide hided hides hiding high hill hills hilly hind hint hinted hinting hints hip hippo hire hired hires hiring historic history hit hoarse hoary hobby hockey hoist hold holded holding holds hole holiday hollow holly holy home homely honest honey honor hood hooded hook hooked hooking hooks hope hoped hopeful hopes hoping horizon horn horrible horrid horse horses hospital host hosted hostile hosting hosts hot hotel hour hourly house houses hovering howl hub huge hulking human humble humid humor humorous humped hundred hungrily hungry hunt hunted hunting hunts hurried hurry hurt husband hushed husky hustling hut hybrid hypnotic ice icon icy idea ideal idle idol igloo ignorant ill illegal image immense immortal immune impact imperial impolite improper impure inactive inch inclined income index indian indoor industry infant infected inferior infinite inflamed inflated inform informal initial injured injury ink inland inner innocent input insect insecure inside insist insisted insists instant instead insult intact intake integer integral intend intended intense interest interior internal internet intrepid invading invalid invent inverse inverted invest invite invited invites inviting involved iron ironic island islands isolated issue itchy item its itself ivory jacket jade jaded jades jading jagged jaguar jail jailed jailing jails jammed january jar jarring jazz jazzy jealous jeans jelly jewel jeweled jiffy jiggly jilted jingling jinxed jittery job jobless jocular join joint jointed jointing joints joke joked jokes joking jolly jolt journal journey jovial joy joyful jubilant judge judged judges judging judicial juggle juggled juggles juggling juice juicy july jumble jumbled jumbles jumbling jumbo jump jumped jumping jumps jumpy june junior junk just juvenile kangaroo keel keeled keeling keels keen keep keepable keeped keeping keeps kernel ketchup key khaki kick kicked kicking kicks kid kidney kill kind kinded kinding kindle kindled kindly kinds king kingdom kingly kiss kissable kit kitchen kite kites kitten kiwi knack knavish knee kneel kneeled kneeling kneels knees knelt knew knife knitted knives knobby knock knot knotted know knowable knowed knowing known knows koala kooky kosher lab label labeled labor lace lack ladder laden lady lagging laid lake lakes lamb lame lamp lamped lamping lamps land landed lane language languish lanky lantern lap lapsed large lark laser lash last lasted lasting lasts late latent later laugh launch laundry lava lavish law lawful lawn lawyer lax layer layered lazy lead leader leading leaf leafy leak lean learn learned learning learns leather leathery leave leavened leaves lecture leech leek leer left lefty leg legal legend legible legion legs lemon lemons lend lended lending lends length lens lent leopard less lesson let lethal letter letters level lever liable liberal liberty library license lichen lick licked licking licks lid life lifeless lifelike lifetime lift light like liked likely likes liking limb limber limit limp line linear linen liner lines linger link linked linking links lint linted linting lints lion lions lip liquid list listed listen listing lists literal literary little live lived livelily lively liver lives living load loaf loan loath loathe loaves lobster local locate lock locked locking locks lodge loft log logic logical lonelily lonely long longing look looked looking looks loop loose loot lord lose loss lost losted losting losts lot loud loudly lounge lousy love loved lovelily lovely loves loving low lower lowly loyal luau lucid luck lucky luge luggage lukewarm lull lumbago lumber luminous lump lumped lumping lumps lunar lunch lung lunge lurch lure lurid lush luster lustrous lute luxury lying lyrical macabre machine mad made madly magazine magic magical magnet maid mail mailed mailing mails main maintain majestic major majority make maked makes making male mall mallet mammal man manage managed manager mane mango mangy manic manner manual many map maple marble march mare margin marine mark marked marker market marriage married mart marted marting marts mask masked masking masks mason mass massive mast masted master masting masts match mate material maternal math matter mature mauve maximum may mayor maze meadow meadows meager meal mean meaning measly measure meat medal media medical medium meek meet melon melons melt member memory men mend mended mending mends mental mention menu merciful mercy mere merge merit merry mess messy metal meter method metrical mice micro middle midnight midwife might mild milded milding milds mile military milk milky mill million mimic mince mind minded minding minds mine mineral mini minimum mink minked minking minks minor mint minted minting mints minus minute miracle mirror mirth miser misery misfit miss missile missing mission mist misted misting mists misty mix mixed mixes mixing moan mobile mode model moderate modern modest modify modular moil moist molar mold molded molding molds mole moment monarch money monitor monkey monkeys monster month mood moon moor mop moral morale more moreover morning morose morrow morsel mortal mortgage mosquito moss mossy most mosted mosting mostly mosts mother motion motor motto mound mount mountain mourn mouse mouses mouth mouths move moved moves movie moving mower much mucus mud muddle muddy muffin muffled mug muggy mulberry mule mull multiple multiply mumble munch mural murder murk murky murmur muscle museum mush mushroom music musical musician must muster musty mute mutual muzzle myself mystery myth mythical nail nailed nailing nails naive naked name nap napkin nappy narcotic narrow nasal nasty nation native natural nature nautical naval navigate navy near nearby nearly neat nebula neck necked necking necks nectar need needle needy negative neglect neighbor neither neon nerve nervous nest net nether network neutral never new newborn newcomer news next nice niche nick nicked nicking nickname nicks niece night nightly nimble nine nineteen ninety ninth noble nod noise noisy nominal none nonsense noodle noon nor normal normally north northern nose noses notable note noted notes nothing notice noting notion novel november novice now nozzle nuance nuclear nude nuisance null numb number numerous nurse nursery nurtured nut nutmeg nutshell nuzzle nylon nymph oak oaks oar oasis oath obedient obesity obey object oblige oblong obscure observe obsolete obstacle obtain obvious occasion occupy occur ocean octagon octal octane octant octave october octopus ocular odd ode odor off offense offer office officer official offset often oil oily okra old older oldest olive olympic omen omit once one ongoing onion online only onset onto onward onyx ooze opal open opera opinion opponent oppose opposite optic optimal option opulent oral orange oranges orbit orchard orchid order ordinary ore organ organic origin ornate orphan other otter ought our ours out outcome outer outfit outlaw outline outlook output outrage outright outset outside oval oven over overall overcome overflow overhead overhear overlap overlay overload overlook overseas overseer oversize overtake overtime overturn overwork owl own owner oxen oxygen oyster pace pack package packed packing packs page pages pail pailed pailing pails pain paint painted painting paints pair palace pale palm panda pandas panel panic pant panted panting pants paper parade parent park parks part parted parting partner parts party pass past pasted pasting pasts path patience pattern pause pave paved paves paving paw pay peace peach peaches peak peanut pear pearl pears peck pecked pecking pecks peel peeled peeling peels pen pencil pens people pepper perfect perform perhaps period permit persist persists person pet petal petals phone phoned phones phoning photo phrase piano pick picked picking picks picnic picture piece pig pigeon pigs pill pilot pin pine pines pink pinked pinking pinks pioneer pipe pirate pit pizza place placed places placing plain plained plaining plains plan plane planes planet plank planked planking planks plant planted planting plants plastic plate plates play played playing plays plaza pleasant please pleased pleases pleasing pleasure plenty plot plum plump plumped plumping plumps plums plus pocket poem poet point pointed pointing points polar police polish polite poll polled pollen polling polls pond pool poor pop popular pork port pose position possess post posted posting posts pot potato pound pour powder power praise praised praises praising prank pranked pranking pranks pray predict prefer prepare prepared prepares present press pressure pretend pretty prevent price pride priest primary prime prince print printed printing prints prior private prize problem process produce product profit program progress project promise proof proper property prose protect proud prove public pudding pull pulp pulse pump pumped pumping pumpkin pumps punch punt punted punting punts pupil purchase pure purple purpose purse push put puzzle pyramid quail quality quantity quarter queen quest question quests quick quickly quiet quilt quit quite quota quote rabbit rabbits raccoon race raced races racing rack racked racking racks radio rail railed railing rails rain rained raining rains raise raised raises raising rake raked rakes raking rally ram ramp ramped ramping ramps ranch random range rank ranked ranking ranks rant ranted ranting rants rapid rare rate rated rates rating ratio raven raw ray reach react read readily ready real realm rear reason rebel recall receive recipe record recover recycle red reduce reef reel reeled reeling reels reflect reform refuse region regret regular rehearse reject relax relaxed relaxes relaxing release rely remain remark remedy remember remind reminded reminds remote remove rent repair repeat replace reply report reptile rescue research resemble reserve reset resist resisted resists resource respect respond rest result resume retain retire return reveal revenue review reward rhyme rhythm rib ribbon rice rich ride rided rides ridge riding rifle right rigid rind rinded rinding rinds ring ringed ringing rings rinse ripe rise rised rises rising risk risked risking risks ritual river rivers road roads roast robot robust rock rocket rocks role roll rolled rolling rolls roof rookie room rooms root roots rope rose roses rough round route row royal rub ruby rude rug rule ruled rules ruling run rune runes runt runted runting runts rural rush rust rye sack sacked sacking sacks sad safe saga sail sailed sailing sails saint sainted sainting saints salad salary sale salmon salt salute same sample sand sapphire sauce save saved saves saving say scale scamp scamped scamping scamps scan scare scene schedule scheme school science scissors scope score scout scrap screen script sea seal sealed sealing seals search season seat second secret section security see seed seeds seek seem seep seeped seeping seeps segment select sell send sended sending sends sense sentence separate series serve served serves serving session set settle seven several severe sew shade shadow shaft shake shaked shakes shaking shall shame shampoo shape shaped shapes shaping share shared shares sharing shark sharks sharp shave shaved shaves shaving sheep sheeps sheet shelf shell shells shelves sheriff shield shift shin shine shined shines shining ship ships shirt shock shoe shoot shop shore short shot shoulder shout show showed shower showing shows shred shrimp shrink shrinked shrinks shut shy sick side sigh sight sign signal silence silk sillily silly silver similar simple sin since sing singed singing single sings sink sinked sinking sinks sip sir sister sit site six size skate sketch ski skill skin skirt sky slam slant slanted slanting slants slap sled sleep sleeped sleeping sleeps slice slide slight slim sling slinged slinging slings slip slope slow slowed slowing slowly slows slump slumped slumping slumps small smart smarted smarting smarts smell smile smiled smiles smiling smoke smoked smokes smoking smooth snack snail snake snaked snakes snaking snap snare snatch sneak sneaker sneeze sniff snow snowed snowing snows soak soap soccer social sock sodium sofa soft softly soil solar soldier solid solution solve solved solves solving some son song songs soon sore sorry sort soul sound soup sour source south space spare spark sparks speak special species speech speed spell spelled spells spend spended spending spends sphere spice spider spiders spill spin spirit split spoil sponsor spoon spoons sport spot sprawl sprawled sprawls spray spread spring sprint sprinted sprints sprout sprouted sprouts spy square squeeze squirrel stable stadium staff stage stair stake stamp stamped stamping stamps stand standed standing stands star stare stared stares staring stars start started starting starts state stated states stating station statue stay stayed staying stays steadily steady steak steal stealed stealing steals steam steel steep steeped steeping steeps stem step stick still sting stinged stinging stings stink stinked stinking stinks stir stock stomach stone stones stool stop store stories storm storms story stove straight strange strap straw stream street stress stretch strict stride strike string stringed strings strip stroke strong struggle student studio study stuff stumble stump stumped stumping stumps stunt stunted stunting stunts style subject submit suburb succeed such sudden suffer sugar suggest suit summer summit sun super supper supply support suppose sure surface surprise surround survey survive suspect sustain swap swear sweat sweep sweeped sweeping sweeps sweet swell swim swing swinged swinging swings switch sword symbol symptom syrup system table tables tackle tag tail tailed tailing tails taint tainted tainting taints take tale talent talk talked talking talks tall tame tank tanked tanking tanks tap tape target task tasked tasking tasks taste tasted tastes tasting tax tea teach team tear tease teased teases teasing tech teen teeth tell temper temple ten tend tended tending tends tennis tension tent term terrace test text texted texting texts thank thanked thanking thanks theater theme themed themes theming theory therapy thick thief thin thing think thinked thinking thinks third thirst thirteen thirty this thorough those though thought thousand thread threat three throat through throw throwed throwing throws thumb thump thumped thumping thumps thunder thursday thus tick ticked ticket ticking ticks tide tided tides tiding tie tied ties tiger tigers tight tiing tile till timber time timed times timing tin tint tinted tinting tints tiny tip tire tired tires tiring title toast today toe toes together toilet toll tolled tolling tolls tomato tomorrow ton tone tongue tonight tool tooth tooths top topic torch tornado toss total touch tough tour toward towel tower town towns toy toys trace track trade traffic trail train trained training trains tramp tramped tramping tramps transfer trap trash travel tray treasure treat tree trees trend trended trending trends trial tribe trick trigger trim trip troop tropical trouble truck true trumpet trunk trust truth try tube tuition tulip tulips tuna tunnel turkey turn turned turning turns turtle tutor tweed twelve twenty twice twig twigs twin twist twisted twisting twists two type typical uglily ugly umbrella uncle under undo unfair uniform union unique unit universe unknown unless unlike unlock until unusual upon upper upset urban urge use used useful uses using usual vacation valley valleys value valve van vanish variety various vary vast vasted vasting vasts vehicle velvet vend vended vending vendor vends venture verbal verdict version very vest vet via vibrant vice victim victory video view village vine vines vintage vinyl violin virtual virus visa visible vision visit visual vital vitamin vivid vocal voice volcano volume vote voted votes voting voyage wage wagon waist wait wake waked wakes waking walk walked walking walks wall walnut wand wander wands want wanted wanting wants war ward warm warmed warming warms warn warned warning warns wash washed washes washing waste watch watched watches watching water watered watering waters wave waved waves waving way weak wealth weapon wear weather weave web wedding weed week weep weeped weeping weeps weigh welcome welcomed welcomes well west wet whale whales what wheat wheel when where which while whip whisper white who whole whom whose why wide widow width wife wild wilded wilding wilds will willow win wind winded winding window windows winds wine wing wink winked winking winks winner winter wipe wire wisdom wise wish wished wishes wishing with within without witness wives wizard wizards wolf wolves woman women wonder wood wool word words work worked working works world worm worry worth wrap wring wringed wringing wrings wrist wristed wristing wrists write wrong yard year yell yellow yes yet yield yoga yogurt you young youth zebra zebras zero zigzag zone zoo".split(" ");
+const WORDS = new Set(WORD_LIST);
+const PREFIXES = new Set();
+for (const w of WORD_LIST) for (let i = 1; i < w.length; i++) PREFIXES.add(w.slice(0, i));
+
+const SIZE = 5, N = SIZE * SIZE, ROUND_SECONDS = 90;
+const GEM_MILESTONES = [150, 400, 800, 1400, 2200, 3200];
+const BASE_SCORE = {3:10, 4:20, 5:40, 6:80, 7:160, 8:320};
+/* vowel-rich letter bag so real words are plentiful */
+const LETTER_BAG = "AAAAAAAAABBCCDDDDEEEEEEEEEEEEFFGGGHHIIIIIIIIIJKLLLLMMNNNNNNOOOOOOOOPPQRRRRRRSSSSTTTTTTUUUUVVWWXYYZ";
+
+const $ = id => document.getElementById(id);
+const boardEl = $("board"), currentEl = $("current"), feedbackEl = $("feedback");
+
+let rng = Math.random;
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+
+let grid = [], selection = [], found = new Map(), score = 0, timeLeft = ROUND_SECONDS;
+let combo = 0, maxCombo = 0, lastForgeAt = 0, attempts = 0, successes = 0;
+let playing = false, dragging = false, dragMoved = false, timerId = null, demoFreeze = false;
+
+function neighbours(i){
+  const r = Math.floor(i / SIZE), c = i % SIZE, out = [];
+  for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++){
+    if (!dr && !dc) continue;
+    const nr = r + dr, nc = c + dc;
+    if (nr >= 0 && nr < SIZE && nc >= 0 && nc < SIZE) out.push(nr * SIZE + nc);
+  }
+  return out;
+}
+/* count distinct dictionary words traceable on a grid (DFS with prefix pruning) */
+function findableWords(g){
+  const foundWords = new Map();
+  const dfs = (i, path, str) => {
+    if (str.length >= 3 && WORDS.has(str) && !foundWords.has(str)) foundWords.set(str, path.slice());
+    if (str.length >= 8) return;
+    for (const nb of neighbours(i)){
+      if (path.includes(nb)) continue;
+      const ns = str + g[nb].toLowerCase();
+      if (PREFIXES.has(ns) || WORDS.has(ns)){ path.push(nb); dfs(nb, path, ns); path.pop(); }
+    }
+  };
+  for (let i = 0; i < N; i++) dfs(i, [i], g[i].toLowerCase());
+  return foundWords;
+}
+function genGrid(){
+  for (let attempt = 0; attempt < 300; attempt++){
+    const g = Array.from({length: N}, () => LETTER_BAG[Math.floor(rng() * LETTER_BAG.length)]);
+    const fw = findableWords(g);
+    let long = 0; for (const w of fw.keys()) if (w.length >= 5) long++;
+    if (fw.size >= 30 && long >= 3) return g;
+  }
+  return Array.from({length: N}, () => LETTER_BAG[Math.floor(rng() * LETTER_BAG.length)]);
+}
+
+function buildBoard(){
+  boardEl.innerHTML = "";
+  grid.forEach((ch, i) => {
+    const d = document.createElement("div");
+    d.className = "tile"; d.dataset.i = i;
+    d.innerHTML = ch + '<span class="ord"></span>';
+    boardEl.appendChild(d);
+  });
+}
+function renderSelection(){
+  const tiles = boardEl.children;
+  for (let i = 0; i < N; i++){
+    const pos = selection.indexOf(i);
+    tiles[i].classList.toggle("sel", pos >= 0);
+    tiles[i].classList.toggle("last", pos === selection.length - 1 && pos >= 0);
+    tiles[i].querySelector(".ord").textContent = pos >= 0 ? (pos + 1) : "";
+  }
+  const w = selection.map(i => grid[i]).join("");
+  currentEl.innerHTML = w ? w : '<span class="placeholder">Drag across neighbouring letters…</span>';
+}
+function setFeedback(msg, cls){
+  feedbackEl.textContent = msg;
+  feedbackEl.className = cls || "";
+}
+function beep(freq, dur){
+  try {
+    const ctx = beep.ctx || (beep.ctx = new (window.AudioContext || window.webkitAudioContext)());
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = freq; o.type = "sine";
+    g.gain.setValueAtTime(0.06, ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+    o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + dur);
+  } catch(e) { /* audio is a garnish, never a blocker */ }
+}
+function updateStats(){
+  $("statScore").textContent = score;
+  $("statTime").textContent = Math.max(0, Math.ceil(timeLeft));
+  $("statTime").classList.toggle("low", timeLeft <= 15 && playing);
+  $("statWords").textContent = found.size;
+  let best = "—", bestPts = -1;
+  for (const [w, p] of found) if (p > bestPts){ bestPts = p; best = w.toUpperCase(); }
+  $("statBest").textContent = best;
+  $("comboMult").textContent = "×" + Math.max(1, Math.min(combo, 5));
+  const bars = $("comboBars").children;
+  for (let i = 0; i < 5; i++) bars[i].classList.toggle("on", i < Math.min(combo, 5));
+  const gems = $("gems").querySelectorAll(".gem");
+  GEM_MILESTONES.forEach((m, i) => gems[i].classList.toggle("lit", score >= m));
+}
+function renderFound(){
+  if (!found.size){ $("foundList").innerHTML = '<span class="empty">Nothing harvested yet — the grove awaits.</span>'; return; }
+  let bestW = "", bestPts = -1;
+  for (const [w, p] of found) if (p > bestPts){ bestPts = p; bestW = w; }
+  $("foundList").innerHTML = [...found.entries()]
+    .map(([w, p]) => '<span class="chip' + (w === bestW ? " best" : "") + '">' + w + "<small>+" + p + "</small></span>").join("");
+}
+function clearSelection(){ selection = []; renderSelection(); }
+
+function submitWord(){
+  const w = selection.map(i => grid[i]).join("").toLowerCase();
+  if (!playing) return;
+  if (w.length < 3){ setFeedback("Too short — words need at least 3 letters.", "bad"); return; }
+  attempts++;
+  if (found.has(w)){
+    setFeedback("“" + w.toUpperCase() + "” is already in your harvest.", "bad");
+    currentEl.classList.remove("shake"); void currentEl.offsetWidth; currentEl.classList.add("shake");
+    beep(160, 0.15); clearSelection(); updateStats(); return;
+  }
+  if (!WORDS.has(w)){
+    setFeedback("“" + w.toUpperCase() + "” isn't in the Grove lexicon — try another path.", "bad");
+    currentEl.classList.remove("shake"); void currentEl.offsetWidth; currentEl.classList.add("shake");
+    beep(160, 0.15); clearSelection(); updateStats(); return;
+  }
+  successes++;
+  const now = performance.now();
+  combo = (now - lastForgeAt <= 6000) ? combo + 1 : 1;
+  lastForgeAt = now; maxCombo = Math.max(maxCombo, combo);
+  const mult = Math.min(combo, 5);
+  const pts = (BASE_SCORE[Math.min(w.length, 8)] || 320) * mult;
+  const bonusSec = Math.min(w.length - 1, 8);
+  timeLeft = Math.min(99, timeLeft + bonusSec);
+  score += pts; found.set(w, pts);
+  selection.forEach(i => { boardEl.children[i].classList.add("pop"); setTimeout(() => boardEl.children[i] && boardEl.children[i].classList.remove("pop"), 260); });
+  setFeedback("⚒ Forged " + w.toUpperCase() + " — +" + pts + " pts, +" + bonusSec + "s" + (mult > 1 ? ", combo ×" + mult + "!" : "!"), mult >= 3 ? "great" : "");
+  beep(mult >= 3 ? 720 : 520, 0.12);
+  clearSelection(); renderFound(); updateStats();
+}
+
+/* ---------- selection input: drag OR tap ---------- */
+function tileFromEvent(e){
+  const el = document.elementFromPoint(e.clientX, e.clientY);
+  const t = el && el.closest ? el.closest(".tile") : null;
+  return t ? Number(t.dataset.i) : -1;
+}
+function extendSelection(i, fromDrag){
+  if (i < 0) return;
+  if (!selection.length){ selection = [i]; renderSelection(); return; }
+  const last = selection[selection.length - 1];
+  if (i === last) return;
+  if (selection.length >= 2 && i === selection[selection.length - 2]){ selection.pop(); if (fromDrag) dragMoved = true; renderSelection(); return; }
+  if (!selection.includes(i) && neighbours(last).includes(i)){ selection.push(i); if (fromDrag) dragMoved = true; renderSelection(); }
+}
+boardEl.addEventListener("pointerdown", e => {
+  if (!playing) return;
+  e.preventDefault();
+  const i = tileFromEvent(e); if (i < 0) return;
+  dragging = true; dragMoved = false;
+  if (selection.length && i === selection[selection.length - 1] && selection.length === 1){ /* keep */ }
+  else if (selection.length && !neighbours(selection[selection.length - 1]).includes(i) && !selection.includes(i)) selection = [];
+  extendSelection(i, false);
+});
+document.addEventListener("pointermove", e => { if (dragging && playing) extendSelection(tileFromEvent(e), true); });
+document.addEventListener("pointerup", () => {
+  if (!dragging) return;
+  dragging = false;
+  if (dragMoved && selection.length >= 3) submitWord();
+  else if (dragMoved && selection.length > 0 && selection.length < 3){ setFeedback("Too short — words need at least 3 letters.", "bad"); clearSelection(); }
+});
+$("btnSubmit").addEventListener("click", submitWord);
+$("btnClear").addEventListener("click", () => { clearSelection(); setFeedback("Selection cleared. Trace a new path."); });
+document.addEventListener("keydown", e => {
+  if (!playing) return;
+  if (e.key === "Escape") clearSelection();
+  else if (e.key === "Enter") submitWord();
+  else if (e.key === "Backspace"){ selection.pop(); renderSelection(); }
+});
+
+/* ---------- round lifecycle ---------- */
+function tick(){
+  if (demoFreeze) return;
+  timeLeft -= 0.25;
+  if (timeLeft <= 0){ timeLeft = 0; updateStats(); endRound(); return; }
+  updateStats();
+}
+function startRound(seed){
+  rng = (typeof seed === "number") ? mulberry32(seed) : Math.random;
+  grid = genGrid();
+  selection = []; found = new Map(); score = 0; timeLeft = ROUND_SECONDS;
+  combo = 0; maxCombo = 0; lastForgeAt = 0; attempts = 0; successes = 0; demoFreeze = false;
+  buildBoard(); renderSelection(); renderFound(); updateStats();
+  setFeedback("Find a word of 3+ letters to strike the forge.");
+  $("startOverlay").classList.add("hidden");
+  $("endOverlay").classList.add("hidden");
+  playing = true;
+  if (timerId) clearInterval(timerId);
+  timerId = setInterval(tick, 250);
+}
+function endRound(){
+  playing = false;
+  if (timerId) clearInterval(timerId);
+  clearSelection();
+  let bestW = "—", bestPts = -1;
+  for (const [w, p] of found) if (p > bestPts){ bestPts = p; bestW = w.toUpperCase(); }
+  const gemsLit = GEM_MILESTONES.filter(m => score >= m).length;
+  $("sumScore").textContent = score;
+  $("sumWords").textContent = found.size;
+  $("sumBest").textContent = bestW;
+  $("sumCombo").textContent = "×" + Math.max(1, Math.min(maxCombo, 5));
+  $("sumGems").textContent = gemsLit + " / 6";
+  $("sumAcc").textContent = attempts ? Math.round(100 * successes / attempts) + "%" : "—";
+  $("endLine").textContent = score >= 800 ? "A legendary haul — the grove glows with your name."
+    : score >= 300 ? "A fine harvest! Longer words and hotter combos forge even more."
+    : "Every forge-master starts with a single spark. Longer words pay exponentially!";
+  $("endOverlay").classList.remove("hidden");
+}
+$("btnStart").addEventListener("click", () => startRound());
+$("btnAgain").addEventListener("click", () => startRound());
+
+/* initial board behind the start overlay */
+rng = Math.random; grid = genGrid(); buildBoard(); renderSelection(); updateStats();
+
+/* ---------- deterministic demo states (used for screenshots / QA) ----------
+   demo=play : a real seeded round; words are forged through submitWord()
+   demo=end  : a fuller seeded round, then the genuine end-of-round summary */
+(function demo(){
+  const mode = new URLSearchParams(location.search).get("demo");
+  if (!mode) return;
+  startRound(20261203);
+  const paths = [...findableWords(grid).entries()]
+    .sort((a, b) => b[0].length - a[0].length || a[0].localeCompare(b[0]));
+  const take = mode === "end" ? 7 : 4;
+  const chosen = [];
+  for (const [w, p] of paths){ if (chosen.length >= take) break; if (!chosen.some(c => c[0] === w)) chosen.push([w, p]); }
+  for (const [, p] of chosen){ selection = p.slice(); renderSelection(); submitWord(); }
+  demoFreeze = true;
+  if (mode === "end"){ timeLeft = 0; updateStats(); endRound(); return; }
+  timeLeft = 64; updateStats();
+  const next = paths.find(([w]) => !found.has(w) && w.length >= 4);
+  if (next){ selection = next[1].slice(0, 4); renderSelection();
+    setFeedback("Forging " + next[0].toUpperCase() + "… release to strike!", "great"); }
+})();
+</script>
+</body>
+</html>
